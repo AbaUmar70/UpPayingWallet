@@ -4,7 +4,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ============================================================================
@@ -403,6 +402,7 @@ model Wallet {
   limits          WalletLimit[]
   transactions    Transaction[]
   ledgerAccounts  LedgerAccount[]
+  billTransactions BillTransaction[]
 
   @@index([walletNumber])
   @@map("wallets")
@@ -426,6 +426,7 @@ model WalletBalance {
 model WalletLimit {
   id              String    @id @default(uuid())
   userId          String    @map("user_id")
+  walletId        String?   @map("wallet_id")
   kycLevel        KycLevel  @map("kyc_level")
   dailyLimit      Decimal   @db.Decimal(19, 4) @map("daily_limit")
   monthlyLimit    Decimal   @db.Decimal(19, 4) @map("monthly_limit")
@@ -435,6 +436,7 @@ model WalletLimit {
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet          Wallet?   @relation(fields: [walletId], references: [id])
 
   @@unique([userId, kycLevel])
   @@map("wallet_limits")
@@ -636,6 +638,7 @@ model Agent {
   locations       AgentLocation[]
   commissions     AgentCommission[]
   posDevices      PosDevice[]
+  posTransactions PosTransaction[]
 
   @@index([agentCode])
   @@map("agents")
@@ -972,6 +975,8 @@ model FraudRule {
   createdAt       DateTime        @default(now()) @map("created_at")
   updatedAt       DateTime        @updatedAt @map("updated_at")
 
+  alerts          FraudAlert[]
+
   @@map("fraud_rules")
 }
 
@@ -1175,6 +1180,8 @@ model Bank {
   isActive        Boolean   @default(true) @map("is_active")
   createdAt       DateTime  @default(now()) @map("created_at")
 
+  accounts        BankAccount[]
+
   @@map("banks")
 }
 
@@ -1264,6 +1271,7 @@ model QueueJob {
 model Settlement {
   id              String    @id @default(uuid())
   reference      String    @unique
+  batchId        String?   @map("batch_id")
   merchantId     String?   @map("merchant_id")
   agentId        String?   @map("agent_id")
   type           String
@@ -1278,6 +1286,8 @@ model Settlement {
   processedAt    DateTime? @map("processed_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  batch           SettlementBatch? @relation(fields: [batchId], references: [id])
 
   @@index([merchantId])
   @@index([agentId])
