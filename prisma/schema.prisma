@@ -1,0 +1,1315 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  BLOCKED
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  AGENT
+  MERCHANT
+  USER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum WalletType {
+  USER
+  AGENT
+  MERCHANT
+  PLATFORM
+  ESCROW
+}
+
+enum WalletStatus {
+  PENDING
+  ACTIVE
+  FROZEN
+  SUSPENDED
+  CLOSED
+}
+
+enum TransactionType {
+  TRANSFER
+  DEPOSIT
+  WITHDRAWAL
+  PAYMENT
+  REFUND
+  FEE
+  COMMISSION
+  BILL_PAYMENT
+  CASH_IN
+  CASH_OUT
+  TOP_UP
+  REVERSAL
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REVERSED
+  CANCELLED
+  EXPIRED
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum LedgerEntryType {
+  DEBIT
+  CREDIT
+}
+
+enum LedgerTransactionStatus {
+  PENDING
+  POSTED
+  VOIDED
+  FAILED
+}
+
+enum KycLevel {
+  LEVEL_0
+  LEVEL_1
+  LEVEL_2
+  LEVEL_3
+}
+
+enum KycStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum DocumentType {
+  ID_CARD
+  PASSPORT
+  DRIVERS_LICENSE
+  VOTERS_CARD
+  NIN
+  UTILITY_BILL
+  BANK_STATEMENT
+}
+
+enum AgentStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+  INACTIVE
+}
+
+enum AgentLevel {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+  DIAMOND
+}
+
+enum MerchantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum MerchantCategory {
+  RETAIL
+  RESTAURANT
+  ECOMMERCE
+  UTILITY
+  TRANSPORT
+  HEALTHCARE
+  EDUCATION
+  ENTERTAINMENT
+  OTHER
+}
+
+enum PosStatus {
+  ACTIVE
+  INACTIVE
+  LOST
+  DAMAGED
+}
+
+enum PosTransactionType {
+  CASH_DEPOSIT
+  CASH_WITHDRAWAL
+  BALANCE_INQUIRY
+  MINI_STATEMENT
+}
+
+enum PosTransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+enum BillType {
+  ELECTRICITY
+  WATER
+  INTERNET
+  TV
+  PHONE_RECHARGE
+  DATA_BUNDLE
+  AIRTIME
+}
+
+enum BillStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum FraudAlertStatus {
+  NEW
+  INVESTIGATING
+  CONFIRMED
+  FALSE_POSITIVE
+  RESOLVED
+}
+
+enum FraudAlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FraudRuleStatus {
+  ACTIVE
+  INACTIVE
+  TEST
+}
+
+enum AuditLogLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
+enum NotificationType {
+  SMS
+  EMAIL
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  READ
+}
+
+enum OtpPurpose {
+  LOGIN
+  TRANSACTION
+  VERIFICATION
+  PASSWORD_RESET
+}
+
+enum OtpStatus {
+  PENDING
+  VERIFIED
+  EXPIRED
+  FAILED
+}
+
+enum SessionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  REVOKED
+}
+
+enum RateLimitPeriod {
+  SECOND
+  MINUTE
+  HOUR
+  DAY
+}
+
+// ============================================================================
+// 1. USER & IDENTITY MODULE
+// ============================================================================
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  phone             String    @unique
+  passwordHash      String    @map("password_hash")
+  status            UserStatus @default(PENDING)
+  role              UserRole   @default(USER)
+  kycLevel          KycLevel   @default(LEVEL_0)
+  emailVerified     Boolean   @default(false) @map("email_verified")
+  phoneVerified     Boolean   @default(false) @map("phone_verified")
+  lastLoginAt       DateTime? @map("last_login_at")
+  failedLoginAttempts Int     @default(0) @map("failed_login_attempts")
+  lockedUntil       DateTime? @map("locked_until")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  profile           UserProfile?
+  wallet            Wallet?
+  agent             Agent?
+  merchant          Merchant?
+  sessions          UserSession[]
+  apiKeys           ApiKey[]
+  otps              Otp[]
+  walletLimits      WalletLimit[]
+  kycDocuments      KycDocument[]
+  kycVerifications KycVerification[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  firstName       String   @map("first_name")
+  lastName        String   @map("last_name")
+  middleName      String?  @map("middle_name")
+  dateOfBirth     DateTime? @map("date_of_birth")
+  gender          Gender?
+  nationality    String?
+  state           String?
+  lga             String?
+  address         String?
+  city            String?
+  postalCode      String?  @map("postal_code")
+  profileImageUrl String?  @map("profile_image_url")
+  signatureUrl    String?  @map("signature_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserSession {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  token           String        @unique
+  ipAddress       String?       @map("ip_address")
+  userAgent       String?       @map("user_agent")
+  deviceId        String?       @map("device_id")
+  location        String?
+  status          SessionStatus @default(ACTIVE)
+  expiresAt       DateTime      @map("expires_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+model ApiKey {
+  id              String       @id @default(uuid())
+  userId          String       @map("user_id")
+  name            String
+  keyHash         String       @unique @map("key_hash")
+  prefix          String       @unique
+  permissions     String[]     @default([])
+  status          ApiKeyStatus @default(ACTIVE)
+  lastUsedAt      DateTime?    @map("last_used_at")
+  expiresAt       DateTime?    @map("expires_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model Otp {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  code            String
+  purpose         OtpPurpose
+  status          OtpStatus @default(PENDING)
+  attempts        Int       @default(0)
+  expiresAt       DateTime  @map("expires_at")
+  verifiedAt      DateTime? @map("verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("otps")
+}
+
+// ============================================================================
+// 2. WALLET SYSTEM MODULE
+// ============================================================================
+
+model Wallet {
+  id              String       @id @default(uuid())
+  userId          String       @unique @map("user_id")
+  walletNumber    String       @unique @map("wallet_number")
+  type            WalletType   @default(USER)
+  status          WalletStatus @default(PENDING)
+  currency        String       @default("NGN")
+  isVirtual       Boolean      @default(false) @map("is_virtual")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance         WalletBalance?
+  limits          WalletLimit[]
+  transactions    Transaction[]
+  ledgerAccounts  LedgerAccount[]
+
+  @@index([walletNumber])
+  @@map("wallets")
+}
+
+model WalletBalance {
+  id              String    @id @default(uuid())
+  walletId        String    @unique @map("wallet_id")
+  available       Decimal   @db.Decimal(19, 4) @default(0)
+  ledger          Decimal   @db.Decimal(19, 4) @default(0)
+  pending         Decimal   @db.Decimal(19, 4) @default(0)
+  frozen          Decimal   @db.Decimal(19, 4) @default(0)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  wallet          Wallet    @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@map("wallet_balances")
+}
+
+model WalletLimit {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  kycLevel        KycLevel  @map("kyc_level")
+  dailyLimit      Decimal   @db.Decimal(19, 4) @map("daily_limit")
+  monthlyLimit    Decimal   @db.Decimal(19, 4) @map("monthly_limit")
+  perTransactionLimit Decimal @db.Decimal(19, 4) @map("per_transaction_limit")
+  minBalance      Decimal   @db.Decimal(19, 4) @map("min_balance") @default(0)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kycLevel])
+  @@map("wallet_limits")
+}
+
+model TransactionTypeModel {
+  id              String           @id @default(uuid())
+  code            String           @unique
+  name            String
+  description     String?
+  category        TransactionType
+  isCredit        Boolean          @map("is_credit")
+  isDebit         Boolean          @map("is_debit")
+  hasFee          Boolean           @default(false) @map("has_fee")
+  feePercentage   Decimal?         @db.Decimal(5, 4) @map("fee_percentage")
+  feeFixed        Decimal?          @db.Decimal(19, 4) @map("fee_fixed")
+  isReversable    Boolean           @default(true) @map("is_reversable")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  transactions    Transaction[]
+
+  @@map("transaction_types")
+}
+
+model TransactionStatusModel {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  description     String?
+  isTerminal      Boolean  @default(false) @map("is_terminal")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  transactions    Transaction[]
+
+  @@map("transaction_statuses")
+}
+
+model Transaction {
+  id                    String              @id @default(uuid())
+  reference             String              @unique
+  walletId              String              @map("wallet_id")
+  typeCode              String              @map("type_code")
+  statusCode            String              @map("status_code")
+  amount                Decimal             @db.Decimal(19, 4)
+  fee                   Decimal             @db.Decimal(19, 4) @default(0)
+  totalAmount           Decimal             @db.Decimal(19, 4) @map("total_amount")
+  currency              String              @default("NGN")
+  description           String?
+  narration             String?
+  metadata              Json?
+  externalReference     String?             @map("external_reference")
+  callbackUrl           String?             @map("callback_url")
+  callbackStatus        String?             @map("callback_status")
+  initiatedBy           String?             @map("initiated_by")
+  channel               String              @default("API")
+  processedAt           DateTime?           @map("processed_at")
+  completedAt           DateTime?           @map("completed_at")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  wallet                Wallet              @relation(fields: [walletId], references: [id])
+  type                  TransactionTypeModel @relation(fields: [typeCode], references: [code])
+  status                TransactionStatusModel @relation(fields: [statusCode], references: [code])
+  counterparties        TransactionCounterparty[]
+  fees                  TransactionFee[]
+  reversals             Reversal[]
+
+  @@index([walletId, createdAt])
+  @@index([reference])
+  @@index([statusCode])
+  @@map("transactions")
+}
+
+model TransactionCounterparty {
+  id              String    @id @default(uuid())
+  transactionId   String    @map("transaction_id")
+  type            String
+  walletId        String?   @map("wallet_id")
+  walletNumber    String?   @map("wallet_number")
+  name            String?
+  bankCode        String?   @map("bank_code")
+  accountNumber   String?   @map("account_number")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("transaction_counterparties")
+}
+
+model TransactionFee {
+  id              String    @id @default(uuid())
+  transactionId   String    @map("transaction_id")
+  feeType         String    @map("fee_type")
+  amount          Decimal   @db.Decimal(19, 4)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("transaction_fees")
+}
+
+model Reversal {
+  id              String    @id @default(uuid())
+  transactionId   String    @unique @map("transaction_id")
+  reason          String
+  reversedBy      String    @map("reversed_by")
+  reversedAt      DateTime  @map("reversed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("reversals")
+}
+
+// ============================================================================
+// 3. LEDGER SYSTEM (DOUBLE-ENTRY) - CRITICAL
+// ============================================================================
+
+model LedgerAccount {
+  id              String            @id @default(uuid())
+  walletId        String?           @unique @map("wallet_id")
+  accountNumber   String            @unique @map("account_number")
+  name            String
+  type            LedgerAccountType
+  category        String?
+  currency        String            @default("NGN")
+  isActive        Boolean           @default(true) @map("is_active")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  wallet          Wallet?           @relation(fields: [walletId], references: [id])
+  entries         LedgerEntry[]
+
+  @@index([accountNumber])
+  @@index([walletId])
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id              String                  @id @default(uuid())
+  reference       String                  @unique
+  description     String?
+  status          LedgerTransactionStatus @default(PENDING)
+  postedAt        DateTime?               @map("posted_at")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+
+  entries         LedgerEntry[]
+
+  @@index([reference])
+  @@index([status])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id                  String          @id @default(uuid())
+  ledgerTransactionId String          @map("ledger_transaction_id")
+  ledgerAccountId     String          @map("ledger_account_id")
+  entryType           LedgerEntryType @map("entry_type")
+  amount              Decimal         @db.Decimal(19, 4)
+  currency            String          @default("NGN")
+  description         String?
+  createdAt           DateTime        @default(now()) @map("created_at")
+
+  ledgerTransaction   LedgerTransaction @relation(fields: [ledgerTransactionId], references: [id], onDelete: Cascade)
+  ledgerAccount       LedgerAccount     @relation(fields: [ledgerAccountId], references: [id])
+
+  @@index([ledgerTransactionId])
+  @@index([ledgerAccountId])
+  @@map("ledger_entries")
+}
+
+// ============================================================================
+// 4. AGENT BANKING MODULE
+// ============================================================================
+
+model Agent {
+  id              String       @id @default(uuid())
+  userId          String       @unique @map("user_id")
+  agentCode       String       @unique @map("agent_code")
+  status          AgentStatus @default(PENDING)
+  level           AgentLevel   @default(BRONZE)
+  tier            Int          @default(1)
+  commissionRate  Decimal      @db.Decimal(5, 4) @map("commission_rate") @default(0.0060)
+  location        String?
+  latitude        Decimal?     @db.Decimal(10, 8)
+  longitude       Decimal?     @db.Decimal(11, 8)
+  businessName    String?      @map("business_name")
+  businessAddress String?      @map("business_address")
+  shopImageUrl    String?      @map("shop_image_url")
+  approvalDate    DateTime?    @map("approval_date")
+  terminatedAt    DateTime?    @map("terminated_at")
+  terminationReason String?    @map("termination_reason")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locations       AgentLocation[]
+  commissions     AgentCommission[]
+  posDevices      PosDevice[]
+
+  @@index([agentCode])
+  @@map("agents")
+}
+
+model AgentLocation {
+  id              String    @id @default(uuid())
+  agentId         String    @map("agent_id")
+  name            String
+  address         String
+  state           String?
+  lga             String?
+  latitude        Decimal?  @db.Decimal(10, 8)
+  longitude       Decimal?  @db.Decimal(11, 8)
+  isPrimary       Boolean   @default(false) @map("is_primary")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  agent           Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("agent_locations")
+}
+
+model AgentCommission {
+  id              String    @id @default(uuid())
+  agentId         String    @map("agent_id")
+  transactionType String    @map("transaction_type")
+  rate            Decimal   @db.Decimal(5, 4)
+  flatFee         Decimal?  @db.Decimal(19, 4) @map("flat_fee")
+  minAmount       Decimal?  @db.Decimal(19, 4) @map("min_amount")
+  maxAmount       Decimal?  @db.Decimal(19, 4) @map("max_amount")
+  effectiveFrom   DateTime  @map("effective_from")
+  effectiveTo     DateTime? @map("effective_to")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  agent           Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("agent_commissions")
+}
+
+// ============================================================================
+// 5. MERCHANT SYSTEM MODULE
+// ============================================================================
+
+model Merchant {
+  id                  String         @id @default(uuid())
+  userId              String         @unique @map("user_id")
+  merchantCode        String         @unique @map("merchant_code")
+  merchantName        String         @map("merchant_name")
+  status              MerchantStatus @default(PENDING)
+  category            MerchantCategory
+  subCategory         String?        @map("sub_category")
+  businessType        String?        @map("business_type")
+  registrationNumber  String?        @map("registration_number")
+  taxId               String?        @map("tax_id")
+  address             String?
+  state               String?
+  lga                 String?
+  city                String?
+  postalCode          String?        @map("postal_code")
+  contactName         String?        @map("contact_name")
+  contactPhone        String?        @map("contact_phone")
+  contactEmail        String?        @map("contact_email")
+  settlementBank      String?        @map("settlement_bank")
+  settlementAccount   String?        @map("settlement_account")
+  settlementFrequency String?        @map("settlement_frequency")
+  settlementDelay     Int            @default(1) @map("settlement_delay")
+  chargePercentage    Decimal        @db.Decimal(5, 4) @map("charge_percentage") @default(0.0150)
+  chargeFixed         Decimal?       @db.Decimal(19, 4) @map("charge_fixed")
+  isVirtual           Boolean        @default(false) @map("is_virtual")
+  webhookUrl          String?        @map("webhook_url")
+  logoUrl             String?        @map("logo_url")
+  approvedAt          DateTime?      @map("approved_at")
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments            MerchantPayment[]
+  qrCodes             MerchantQrCode[]
+
+  @@index([merchantCode])
+  @@map("merchants")
+}
+
+model MerchantPayment {
+  id                  String    @id @default(uuid())
+  merchantId          String    @map("merchant_id")
+  transactionId       String?   @map("transaction_id")
+  paymentReference   String    @unique @map("payment_reference")
+  amount              Decimal   @db.Decimal(19, 4)
+  currency            String    @default("NGN")
+  paymentMethod       String    @map("payment_method")
+  status              String    @default("PENDING")
+  customerWalletNumber String?  @map("customer_wallet_number")
+  customerName        String?   @map("customer_name")
+  description         String?
+  metadata            Json?
+  settledAmount       Decimal?  @db.Decimal(19, 4) @map("settled_amount")
+  feeAmount           Decimal?  @db.Decimal(19, 4) @map("fee_amount")
+  settledAt           DateTime? @map("settled_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  merchant            Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@index([paymentReference])
+  @@map("merchant_payments")
+}
+
+model MerchantQrCode {
+  id              String    @id @default(uuid())
+  merchantId      String    @map("merchant_id")
+  qrCode          String    @unique @map("qr_code")
+  qrType          String    @default("DYNAMIC") @map("qr_type")
+  amount          Decimal?  @db.Decimal(19, 4)
+  isActive        Boolean   @default(true) @map("is_active")
+  expiresAt       DateTime? @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  merchant        Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@map("merchant_qr_codes")
+}
+
+// ============================================================================
+// 6. POS DEVICES MODULE
+// ============================================================================
+
+model PosDevice {
+  id              String      @id @default(uuid())
+  agentId         String      @map("agent_id")
+  serialNumber    String      @unique @map("serial_number")
+  imei            String      @unique
+  model           String?
+  status          PosStatus   @default(ACTIVE)
+  lastSyncAt      DateTime?   @map("last_sync_at")
+  lastLocationLat Decimal?    @db.Decimal(10, 8) @map("last_location_lat")
+  lastLocationLng Decimal?    @db.Decimal(11, 8) @map("last_location_lng")
+  assignedAt      DateTime    @map("assigned_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  agent           Agent       @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  transactions    PosTransaction[]
+
+  @@index([serialNumber])
+  @@index([agentId])
+  @@map("pos_devices")
+}
+
+model PosTransaction {
+  id                  String             @id @default(uuid())
+  deviceId            String             @map("device_id")
+  agentId             String             @map("agent_id")
+  reference           String             @unique
+  transactionType     PosTransactionType @map("transaction_type")
+  status              PosTransactionStatus @default(PENDING)
+  amount              Decimal            @db.Decimal(19, 4)
+  fee                 Decimal            @db.Decimal(19, 4) @default(0)
+  customerWalletNumber String?           @map("customer_wallet_number")
+  customerPhone       String?            @map("customer_phone")
+  customerName        String?
+  agentCommission     Decimal?           @db.Decimal(19, 4) @map("agent_commission")
+  latitude            Decimal?           @db.Decimal(10, 8)
+  longitude           Decimal?           @db.Decimal(11, 8)
+  syncedAt            DateTime?          @map("synced_at")
+  processedAt         DateTime?          @map("processed_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  device              PosDevice          @relation(fields: [deviceId], references: [id])
+  agent               Agent              @relation(fields: [agentId], references: [id])
+
+  @@index([deviceId])
+  @@index([agentId])
+  @@index([reference])
+  @@map("pos_transactions")
+}
+
+// ============================================================================
+// 7. BILL PAYMENTS MODULE
+// ============================================================================
+
+model BillProvider {
+  id              String    @id @default(uuid())
+  code            String    @unique
+  name            String
+  type            BillType
+  logoUrl         String?   @map("logo_url")
+  isActive        Boolean   @default(true) @map("is_active")
+  productCode     String?   @map("product_code")
+  apiEndpoint     String?   @map("api_endpoint")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  products        BillProduct[]
+  transactions    BillTransaction[]
+
+  @@map("bill_providers")
+}
+
+model BillProduct {
+  id              String    @id @default(uuid())
+  providerId      String    @map("provider_id")
+  code            String    @map("code")
+  name            String
+  category        String?
+  minAmount       Decimal?  @db.Decimal(19, 4) @map("min_amount")
+  maxAmount       Decimal?  @db.Decimal(19, 4) @map("max_amount")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  provider        BillProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, code])
+  @@map("bill_products")
+}
+
+model BillTransaction {
+  id                  String      @id @default(uuid())
+  providerId          String      @map("provider_id")
+  walletId            String      @map("wallet_id")
+  reference           String      @unique
+  billProductCode     String?     @map("bill_product_code")
+  billType            BillType    @map("bill_type")
+  status              BillStatus  @default(PENDING)
+  amount              Decimal     @db.Decimal(19, 4)
+  fee                 Decimal     @db.Decimal(19, 4) @default(0)
+  totalAmount         Decimal     @db.Decimal(19, 4) @map("total_amount")
+  customerReference   String?     @map("customer_reference")
+  customerPhone       String?     @map("customer_phone")
+  customerName        String?     @map("customer_name")
+  providerReference   String?     @map("provider_reference")
+  providerResponse    Json?       @map("provider_response")
+  metadata            Json?
+  processedAt         DateTime?   @map("processed_at")
+  completedAt         DateTime?   @map("completed_at")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  provider            BillProvider @relation(fields: [providerId], references: [id])
+  wallet              Wallet       @relation(fields: [walletId], references: [id])
+
+  @@index([providerId])
+  @@index([walletId])
+  @@index([reference])
+  @@map("bill_transactions")
+}
+
+// ============================================================================
+// 8. KYC & COMPLIANCE MODULE
+// ============================================================================
+
+model KycLevelModel {
+  id              String    @id @default(uuid())
+  level           KycLevel  @unique
+  name            String
+  description     String?
+  dailyLimit      Decimal   @db.Decimal(19, 4) @map("daily_limit")
+  monthlyLimit    Decimal   @db.Decimal(19, 4) @map("monthly_limit")
+  perTransLimit   Decimal   @db.Decimal(19, 4) @map("per_trans_limit")
+  minBalance      Decimal   @db.Decimal(19, 4) @map("min_balance") @default(0)
+  requiresDocuments Int     @default(0) @map("requires_documents")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("kyc_levels")
+}
+
+model KycDocument {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  documentType    DocumentType  @map("document_type")
+  documentNumber  String?       @map("document_number")
+  fileUrl         String        @map("file_url")
+  fileType        String?       @map("file_type")
+  fileSize        Int?          @map("file_size")
+  status          KycStatus     @default(PENDING)
+  rejectionReason String?       @map("rejection_reason")
+  verifiedAt      DateTime?     @map("verified_at")
+  expiresAt       DateTime?     @map("expires_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("kyc_documents")
+}
+
+model KycVerification {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  level           KycLevel
+  status          KycStatus @default(PENDING)
+  documentsVerified Int     @default(0) @map("documents_verified")
+  totalDocuments  Int       @map("total_documents")
+  verifiedBy      String?   @map("verified_by")
+  reviewerNotes   String?   @map("reviewer_notes")
+  startedAt       DateTime  @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("kyc_verifications")
+}
+
+// ============================================================================
+// 9. FRAUD & RISK MODULE
+// ============================================================================
+
+model FraudRule {
+  id              String          @id @default(uuid())
+  name            String
+  description     String?
+  ruleType        String          @map("rule_type")
+  conditions      Json
+  actions         Json
+  severity        FraudAlertSeverity @default(MEDIUM)
+  status          FraudRuleStatus @default(ACTIVE)
+  priority        Int             @default(0)
+  isBlocking      Boolean         @default(false) @map("is_blocking")
+  points          Int             @default(0)
+  validFrom      DateTime        @map("valid_from")
+  validTo        DateTime?       @map("valid_to")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  @@map("fraud_rules")
+}
+
+model FraudAlert {
+  id              String              @id @default(uuid())
+  ruleId          String?             @map("rule_id")
+  userId          String?             @map("user_id")
+  reference       String?             @unique
+  type            String
+  severity        FraudAlertSeverity
+  status          FraudAlertStatus    @default(NEW)
+  description     String
+  details         Json?
+  riskScore       Int?                @map("risk_score")
+  blocked         Boolean             @default(false)
+  resolvedAt      DateTime?           @map("resolved_at")
+  resolvedBy      String?             @map("resolved_by")
+  resolutionNote  String?             @map("resolution_note")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  rule            FraudRule?          @relation(fields: [ruleId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("fraud_alerts")
+}
+
+model RiskScore {
+  id              String    @id @default(uuid())
+  userId          String    @unique @map("user_id")
+  score           Int       @default(0)
+  factors         Json?
+  lastCalculated  DateTime  @map("last_calculated")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("risk_scores")
+}
+
+model TransactionRiskCheck {
+  id              String    @id @default(uuid())
+  transactionId   String    @unique @map("transaction_id")
+  riskScore       Int       @map("risk_score")
+  checks          Json
+  passed          Boolean   @default(true)
+  blocked         Boolean   @default(false)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("transaction_risk_checks")
+}
+
+// ============================================================================
+// 10. NOTIFICATIONS MODULE
+// ============================================================================
+
+model NotificationTemplate {
+  id              String    @id @default(uuid())
+  code            String    @unique
+  type            NotificationType
+  subject         String
+  body            String
+  variables       String[]
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("notification_templates")
+}
+
+model Notification {
+  id              String            @id @default(uuid())
+  userId          String            @map("user_id")
+  type            NotificationType
+  channel         String
+  templateCode    String?           @map("template_code")
+  subject         String?
+  body            String
+  variables       Json?
+  status          NotificationStatus @default(PENDING)
+  sentAt          DateTime?         @map("sent_at")
+  deliveredAt     DateTime?         @map("delivered_at")
+  readAt          DateTime?         @map("read_at")
+  metadata        Json?
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([status])
+  @@map("notifications")
+}
+
+model SmsLog {
+  id              String    @id @default(uuid())
+  userId          String?   @map("user_id")
+  phone           String
+  message         String
+  status          String
+  provider        String?
+  providerRef     String?   @map("provider_ref")
+  cost            Decimal?  @db.Decimal(10, 4)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("sms_logs")
+}
+
+model EmailLog {
+  id              String    @id @default(uuid())
+  userId          String?   @map("user_id")
+  email           String
+  subject         String
+  body            String
+  status          String
+  provider        String?
+  providerRef     String?   @map("provider_ref")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("email_logs")
+}
+
+// ============================================================================
+// 11. AUDIT & LOGS MODULE
+// ============================================================================
+
+model AuditLog {
+  id              String          @id @default(uuid())
+  userId          String?         @map("user_id")
+  action          String
+  entityType      String          @map("entity_type")
+  entityId        String?         @map("entity_id")
+  oldValues       Json?           @map("old_values")
+  newValues       Json?           @map("new_values")
+  ipAddress       String?         @map("ip_address")
+  userAgent       String?         @map("user_agent")
+  location        String?
+  level           AuditLogLevel   @default(INFO)
+  reference       String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model ActivityLog {
+  id              String    @id @default(uuid())
+  userId          String?  @map("user_id")
+  type           String
+  description    String
+  metadata       Json?
+  ipAddress      String?   @map("ip_address")
+  sessionId      String?   @map("session_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+model LoginAttempt {
+  id              String    @id @default(uuid())
+  userId          String?   @map("user_id")
+  email           String?
+  phone           String?
+  ipAddress       String?   @map("ip_address")
+  userAgent       String?   @map("user_agent")
+  success         Boolean
+  failureReason   String?   @map("failure_reason")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("login_attempts")
+}
+
+// ============================================================================
+// 12. SYSTEM CONFIG MODULE
+// ============================================================================
+
+model SystemConfig {
+  id              String    @id @default(uuid())
+  key             String    @unique
+  value           Json
+  description     String?
+  isEncrypted     Boolean   @default(false) @map("is_encrypted")
+  isPublic        Boolean   @default(false) @map("is_public")
+  category        String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("system_configs")
+}
+
+model Bank {
+  id              String    @id @default(uuid())
+  code            String    @unique
+  name            String
+  shortName       String?   @map("short_name")
+  type            String?
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("banks")
+}
+
+model BankAccount {
+  id              String    @id @default(uuid())
+  bankCode        String    @map("bank_code")
+  accountNumber   String    @map("account_number")
+  accountName     String    @map("account_name")
+  accountType     String?   @map("account_type")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  bank            Bank      @relation(fields: [bankCode], references: [code])
+
+  @@unique([bankCode, accountNumber])
+  @@map("bank_accounts")
+}
+
+model RateLimit {
+  id              String            @id @default(uuid())
+  identifier      String
+  endpoint        String?
+  limit           Int
+  period          RateLimitPeriod
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  @@unique([identifier, endpoint])
+  @@map("rate_limits")
+}
+
+model Webhook {
+  id              String    @id @default(uuid())
+  url             String
+  events          String[]
+  secret          String
+  isActive        Boolean   @default(true) @map("is_active")
+  lastTriggeredAt DateTime? @map("last_triggered_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  deliveries      WebhookDelivery[]
+
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id              String    @id @default(uuid())
+  webhookId       String    @map("webhook_id")
+  event           String
+  payload         Json
+  responseStatus  Int?      @map("response_status")
+  responseBody    String?   @map("response_body")
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(3) @map("max_attempts")
+  nextAttemptAt   DateTime? @map("next_attempt_at")
+  deliveredAt     DateTime? @map("delivered_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  webhook         Webhook   @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@map("webhook_deliveries")
+}
+
+model QueueJob {
+  id              String    @id @default(uuid())
+  name            String
+  data            Json
+  status          String    @default("PENDING")
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(3) @map("max_attempts")
+  scheduledAt     DateTime? @map("scheduled_at")
+  startedAt       DateTime? @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  failedAt        DateTime? @map("failed_at")
+  error           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([name, status])
+  @@map("queue_jobs")
+}
+
+// ============================================================================
+// 13. ADDITIONAL FINTECH TABLES
+// ============================================================================
+
+model Settlement {
+  id              String    @id @default(uuid())
+  reference      String    @unique
+  merchantId     String?   @map("merchant_id")
+  agentId        String?   @map("agent_id")
+  type           String
+  status          String    @default("PENDING")
+  totalAmount    Decimal   @db.Decimal(19, 4) @map("total_amount")
+  feeAmount      Decimal   @db.Decimal(19, 4) @map("fee_amount")
+  netAmount      Decimal   @db.Decimal(19, 4) @map("net_amount")
+  currency       String    @default("NGN")
+  bankCode       String?   @map("bank_code")
+  accountNumber  String?   @map("account_number")
+  accountName    String?   @map("account_name")
+  processedAt    DateTime? @map("processed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([merchantId])
+  @@index([agentId])
+  @@map("settlements")
+}
+
+model SettlementBatch {
+  id              String    @id @default(uuid())
+  reference      String    @unique
+  status         String    @default("PENDING")
+  totalCount     Int       @map("total_count")
+  totalAmount    Decimal   @db.Decimal(19, 4) @map("total_amount")
+  processedAt    DateTime? @map("processed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  settlements    Settlement[]
+
+  @@map("settlement_batches")
+}
+
+model VirtualAccount {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  bankCode        String    @map("bank_code")
+  accountNumber   String    @unique @map("account_number")
+  accountName     String    @map("account_name")
+  isActive        Boolean   @default(true) @map("is_active")
+  expiresAt       DateTime? @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("virtual_accounts")
+}
